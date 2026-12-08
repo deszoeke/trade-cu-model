@@ -146,6 +146,7 @@ end
 # cloud updraft moisture flux, so higher precipitation efficiency
 # (more precipitation) requires more clouds to get the same total eddy moisture flux.
 
+icb = searchsortedlast(ctx.z, ctx.zcb)
 tot_pcp = [sum(f0, a_pcpexp[:,i] .* getxout(:F_pcp, i)[icb,:]) for i in eachindex(xx)]
 tot_cld = [sum(f0, a_pcpexp[:,i] .* getxout(:F_cld, i)[icb,:]) for i in eachindex(xx)]
 round.(tot_pcp ./ tot_pcp[2]  .- 1, sigdigits=2)
