@@ -258,33 +258,79 @@ plot_exp_var_ztop(f, e::Experiment, c::Experiment, var::Symbol, ctx=ctx; ax=noth
 """
 plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5])
 Vertical profiles of ensemble (summed over cloud categories) all-sky
-convective mass flux M, cloud moisture flux G_cld, and precipitation flux -G_pcp.
+convective mass flux M (top left), and total large-scale flux G_LS = G_cld + G_pcp,
+cloud moisture flux G_cld (>0) and precipitation flux G_pcp (<0) on one wide panel (top right).
+Bottom row: percent change of M, G_cld, G_pcp relative to the first experiment VE[1].
+Lines start at cloud base; dashed below each experiment's lowest cloud top.
 """
-function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5], Lv=2.5e6)
-    fig = gcf(); fig.set_size_inches([10, 4.5]); fig.clf()
-    axs = fig.subplots(1, 3, sharey=true)
+function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5], Lv=2.5e6,
+        pct_ztop=Dict("DIM, x=0.64" => 2700.0), # max height (m) of % change lines, by experiment name
+        smooth=Set(["DIM, x=0.64"]), nsmooth=5, npass=4) # experiments whose % change lines get an nsmooth-point running mean, applied npass times
+    fig = gcf(); fig.set_size_inches([10, 8]); fig.clf()
+    # top: M (1 column), G_LS, G_cld, G_pcp (2 columns); bottom: ΔM, ΔG_cld, ΔG_pcp
+    axM  = fig.add_subplot(2, 3, 1)
+    axG  = fig.add_subplot(2, 3, (2, 3), sharey=axM)
+    adM  = fig.add_subplot(2, 3, 4, sharey=axM)
+    adG  = fig.add_subplot(2, 3, 5, sharey=axM)
+    adP  = fig.add_subplot(2, 3, 6, sharey=axM)
     zkm = ctx.z/1e3
+    # ensemble profiles: M (1e-3 m/s), Gcld and Gpcp (W m^-2; Gpcp negative downward)
+    profs(e) = ( 1e3*vec(sum(f0, e.output.M,     dims=2)),
+                 Lv*ctx.rho*vec(sum(f0, e.output.G_cld, dims=2)),
+                 Lv*ctx.rho*vec(sum(f0, e.output.G_pcp, dims=2)) )
+    pctchg(x, c) = [ci == 0 ? NaN : 100*(xi/ci - 1) for (xi, ci) in zip(x, c)]
+    # nsmooth-point running mean over only the valid (ok, finite) points in each window
+    function runmean(x, ok; h=nsmooth÷2)
+        y = similar(x, float(eltype(x)))
+        for i in eachindex(x)
+            w = [x[j] for j in max(1, i-h):min(length(x), i+h) if ok[j] && isfinite(x[j])]
+            y[i] = isempty(w) ? x[i] : sum(w)/length(w)
+        end
+        y
+    end
+    Mc, Gc, Pc = profs(VE[1])
     for (k, e) in enumerate(VE)
-        M    = vec(sum(f0, e.output.M,     dims=2))   # m/s
-        Gcld = vec(sum(f0, e.output.G_cld, dims=2))   # kg/kg m/s
-        Gpcp = vec(sum(f0, e.output.G_pcp, dims=2))   # kg/kg m/s, negative downward
-        # start at cloud base; dashed below the lowest cloud top (poorly constrained layer)
+        M, Gcld, Gpcp = profs(e)
+        GLS = Gcld .+ Gpcp # total eddy flux = large-scale flux
+        ok = ctx.z .>= e.input.zcb # exclude below-cloud-base zeros from the smoothing window
+        sm(x) = e.name in smooth ? foldl((y, _) -> runmean(y, ok), 1:npass; init=x) : x
         z1 = minimum(filter(good, e.output.ztop))
         lo = findall(e.input.zcb .<= ctx.z .<= z1)
         hi = findall(ctx.z .>= z1)
         color = "C$(k-1)"
-        for (ax, x) in zip((axs[0], axs[1], axs[2]), (1e3*M, Lv*ctx.rho*Gcld, -Lv*ctx.rho*Gpcp)) # 1e-3 m/s, W m^-2, W m^-2
-            ax.plot(x[lo], zkm[lo], color=color, linestyle="--")
-            ax.plot(x[hi], zkm[hi], color=color, label=e.name)
+        # plot a profile: dashed below the lowest cloud top (lo), solid above (hi)
+        function prof(ax, x; lo=lo, hi=hi, label=nothing, kw...)
+            ax.plot(x[lo], zkm[lo]; color=color, linestyle="--", kw...)
+            ax.plot(x[hi], zkm[hi]; color=color, label=label, kw...)
         end
+        prof(axM, M,    linewidth=1.5, label=e.name)
+        prof(axG, GLS,  linewidth=0.8)
+        prof(axG, Gcld, linewidth=1.5)
+        prof(axG, Gpcp, linewidth=0.8)
+        k == 1 && continue # no % change lines for the reference experiment
+        zmaxpct = get(pct_ztop, e.name, Inf) # truncate % change lines above zmaxpct
+        lop = filter(i -> ctx.z[i] <= zmaxpct, lo)
+        hip = filter(i -> ctx.z[i] <= zmaxpct, hi)
+        prof(adM, sm(pctchg(M, Mc)),    lo=lop, hi=hip, linewidth=1.5)
+        prof(adG, sm(pctchg(Gcld, Gc)), lo=lop, hi=hip, linewidth=1.5)
+        prof(adP, sm(pctchg(Gpcp, Pc)), lo=lop, hi=hip, linewidth=1.5)
     end
-    for ax in (axs[0], axs[1], axs[2]); ax.set_xlim(left=0); end
-    axs[0].set_xlabel("mass flux \$M\$ (10\$^{-3}\$ m/s)")
-    axs[1].set_xlabel("moisture flux \$L\\rho G_{cld}\$ (W m\$^{-2}\$)")
-    axs[2].set_xlabel("precipitation flux \$-L\\rho G_{pcp}\$ (W m\$^{-2}\$)")
-    axs[0].set_ylabel("height (km)")
-    axs[0].set_ylim(zlim)
-    axs[0].legend(frameon=false)
+    axM.set_xlim(left=0)
+    for ax in (axG, adM, adG, adP); ax.axvline(0, color="k", linewidth=0.5); end
+    axM.set_xlabel("mass flux \$M\$ (10\$^{-3}\$ m/s)")
+    axG.set_xlabel("\$\\rho L G_{pcp}\$ (negative), \$\\rho L G_{LS}\$ (thin), \$\\rho L G_{cld}\$ (W m\$^{-2}\$)")
+    adM.set_xlabel("\$\\Delta M/M\$ (%)")
+    adG.set_xlabel("\$\\Delta G_{cld}/G_{cld}\$ (%)")
+    adP.set_xlabel("\$\\Delta G_{pcp}/G_{pcp}\$ (%)")
+    axM.set_ylabel("height (km)")
+    adM.set_ylabel("height (km)")
+    axM.set_ylim(zlim)
+    axM.legend(frameon=false, fontsize=12)
+    for (lbl, ax) in zip("abcde", (axM, axG, adM, adG, adP))
+        ax.text(0.02, 0.98, "$lbl", transform=ax.transAxes, va="top", ha="left", fontsize=14, fontweight="bold")
+        ax.tick_params(labelsize=14)
+    end
+    fig.suptitle("ensemble fluxes")
     fig.tight_layout()
     fig
 end
