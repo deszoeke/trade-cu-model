@@ -264,14 +264,21 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
     fig = gcf(); fig.set_size_inches([10, 4.5]); fig.clf()
     axs = fig.subplots(1, 3, sharey=true)
     zkm = ctx.z/1e3
-    for e in VE
+    for (k, e) in enumerate(VE)
         M    = vec(sum(f0, e.output.M,     dims=2))   # m/s
         Gcld = vec(sum(f0, e.output.G_cld, dims=2))   # kg/kg m/s
         Gpcp = vec(sum(f0, e.output.G_pcp, dims=2))   # kg/kg m/s, negative downward
-        axs[0].plot(1e3*M, zkm, label=e.name)
-        axs[1].plot( Lv*ctx.rho*Gcld, zkm, label=e.name)  # W m^-2
-        axs[2].plot(-Lv*ctx.rho*Gpcp, zkm, label=e.name)  # W m^-2
+        # start at cloud base; dashed below the lowest cloud top (poorly constrained layer)
+        z1 = minimum(filter(good, e.output.ztop))
+        lo = findall(e.input.zcb .<= ctx.z .<= z1)
+        hi = findall(ctx.z .>= z1)
+        color = "C$(k-1)"
+        for (ax, x) in zip((axs[0], axs[1], axs[2]), (1e3*M, Lv*ctx.rho*Gcld, -Lv*ctx.rho*Gpcp)) # 1e-3 m/s, W m^-2, W m^-2
+            ax.plot(x[lo], zkm[lo], color=color, linestyle="--")
+            ax.plot(x[hi], zkm[hi], color=color, label=e.name)
+        end
     end
+    for ax in (axs[0], axs[1], axs[2]); ax.set_xlim(left=0); end
     axs[0].set_xlabel("mass flux \$M\$ (10\$^{-3}\$ m/s)")
     axs[1].set_xlabel("moisture flux \$L\\rho G_{cld}\$ (W m\$^{-2}\$)")
     axs[2].set_xlabel("precipitation flux \$-L\\rho G_{pcp}\$ (W m\$^{-2}\$)")

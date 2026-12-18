@@ -964,11 +964,24 @@ function integrate_experiment!(exp::Experiment; ctx::ModelContext)
     else
         # cloud fraction is supplied via exp.input.a_i (e.g., controlsink.output.acld)
         isnothing(exp.input.a_i_control) && error("$(exp.name): non-control experiment requires a_i_control in ModelInput")
-        # assume a ∝ M at cloud base for every cloud category to scale experiment clouds from control clouds
-        icb = findfirst(z.>=zcb) # use cloud base mass flux ratio
+        # assume a ∝ M for every cloud category to scale experiment clouds from control clouds.
+        # Evaluate M at a reference level iref just above the control's lowest cloud top
+        # (~960 m), not at cloud base, where M = G/(qc-qm) is near-singular because the
+        # updraft water excess qc-qm ~ (1-RH)qs vanishes. Clouds in zcb..zref are not well
+        # constrained; their flux divergence just balances the large-scale drying.
         a_i_control = exp.input.a_i_control
-        M_i_control = exp.input.M_i_control[icb,:]
-        fac = M[icb,:] ./ M_i_control # scale by cloud base mass flux
+        Mc = exp.input.M_i_control
+        itop_c = [something(findlast(!ismissing, Mc[:,j]), 0) for j in axes(Mc,2)]
+        iref = minimum(filter(>(0), itop_c)) + 1 # first level above control's lowest cloud top
+        fac = M[iref,:] ./ Mc[iref,:]
+        ok = findall(f -> !ismissing(f) && isfinite(f), fac)
+        # categories topping below zref: use fac of the nearest valid category in cloud-top height
+        for i in eachindex(fac)
+            if !(i in ok) && !ismissing(ztop[i]) && !isempty(ok)
+                fac[i] = fac[ok[argmin(abs.(coalesce.(ztop[ok], Inf) .- ztop[i]))]]
+            end
+        end
+        println("  a_i scaled by M at z = $(z[iref]) m")
         a_i = fac .* a_i_control # Vector, new cloud area fraction scaled up for new experiment
     end
     # println("size(Gcld) = $(size(Gcld)), size(a_i) = $(size(a_i))")
