@@ -44,7 +44,7 @@ interpolate_ascending = TradeCuModel.interpolate_ascending
 ctx, ExpDict, controlsink, sinkm5, sinkp5 = test_control_sink();
 
 # load standard parameters
-( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+( qm, qs, zcb, qcb, x, divg, sfc_adv,
     tot_sink, cth_bin, rfv_acc, rfv_nrm, 
     rhoL, ns, nz ) = setup_experiments(ctx=ctx);
 divg = ExpDict["control"].input.divg

@@ -164,7 +164,7 @@ for i=-1:1, j=-1:1
     cf = cf_prime([i, j]) .+ cf0
 end
 
-# ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+# ( qm, qs, zcb, qcb, x, divg, sfc_adv,
 #     tot_sink, cth_bin, rfv_acc, rfv_nrm, 
 #     rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
 ModelContext = TradeCuModel.ModelContext
@@ -173,7 +173,7 @@ ctx = init_context()
 "initialize cloud fraction resampling experiments"
 function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_physical)
 
-    ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+    ( qm, qs, zcb, qcb, x, divg, sfc_adv,
       tot_sink, cth_bin, rfv_acc, rfv_nrm, 
       rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
       
@@ -181,7 +181,7 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_physical)
     
     # initialize control experiment input and output structures
     control = define_experiment(; name="control", description="Control",
-        qm=qm, qs=qs, zcb=zcb, qcb=qcb, E_cb=E_cb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
+        qm=qm, qs=qs, zcb=zcb, qcb=qcb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
         cth_bin=cth_bin, rfv_acc=rfv_acc, rfv_nrm=rfv_nrm, 
         control=true, a_i_control=nothing, M_i_control=nothing )
 
@@ -203,7 +203,7 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_physical)
 
         expmt = define_experiment( control; name=expname, 
             description="cloud fraction resampled, mode1 $(i)σ, mode2 $(j)σ",
-            qm=qm, qs=qs, zcb=zcb, qcb=qcb, E_cb=E_cb, x=x, divg=divg, 
+            qm=qm, qs=qs, zcb=zcb, qcb=qcb, x=x, divg=divg, 
             sfc_adv=sfc_adv, tot_sink=tot_sink, cth_bin=cth_bin, 
             rfv_acc=cf, rfv_nrm=cumcf,
             control=true, a_i_control=nothing, M_i_control=nothing )

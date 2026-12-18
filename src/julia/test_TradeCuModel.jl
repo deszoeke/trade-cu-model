@@ -49,7 +49,7 @@ rhb_evap  = mean(skipmissing(psl[:evap ][:])/3600*rhoL) # -> 182 W/m^2
 
 # set data
 ctx = init_context()
-( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+( qm, qs, zcb, qcb, x, divg, sfc_adv,
         tot_sink, cth_bin, rfv_acc, rfv_nrm, rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
 z = ctx.z
 ztop = collect(700.0:50:8000.0) # cloud-top height grid

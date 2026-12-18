@@ -47,7 +47,7 @@ export virtual_temp, calc_rho, calc_rhoL, Lv, LvK
 if @isdefined(PythonPlot)
     using PythonCall
     "Recast julia Arrays with missing as python masked arrays."
-    function PythonCall.Py(a::Array{Union{T,Missing},N}) where {T,N}
+    function PythonCall.Py(a::Array{Union{T,Missing},N}) where {T<:Number,N}
         np = PythonCall.pyimport("numpy")
         np.ma.masked_invalid(np.array(replace(a, missing => NaN)))
     end
@@ -318,7 +318,6 @@ struct ModelInput
     qs::Vector
     zcb::Number
     qcb::Number
-    E_cb::Number
     x::Number
     divg::Number
     sfc_adv::Number
@@ -501,38 +500,26 @@ function largescale_drying(z_; q=qm, z=ctx.z, divg=divg, sfc_adv=sfc_adv, zdivg=
 end
 
 """
-large-scale all-sky moisture flux profile total G_tot 
-and partition G_i to cloud-top categories i.
-Evaluate total LS flux G_tot(z) at ztop, so as to partition
-to cloud categories where G_i diverges at ztop_i.
+partition the large-scale all-sky moisture flux to cloud-top categories i:
+G_i = -∫ S_ls dz between consecutive cloud tops, diverging at ztop_i.
+Returns G_i, the index i1 of the lowest cloud, and taper1(z), the vertical
+profile by which the lowest cloud's flux tapers from zcb to its top.
 """
 function calc_G_allsky(ztop; z,
-    E_cb=182,       # W/m^2; just the cloud vapor flux
-    rhb_prate=22,   # W/m^2 > 0
     divg,
     sfc_adv,   # kg/kg /s
     qm, rho, rhoL,
     zi=4000.0, zcb=700.0 )
 
-    # boundary condition G_cb is fairly irrelevant to the simulated cloud and precip fluxes.
-    
+    # The all-sky flux is set entirely by the large-scale drying above cloud base;
+    # there is no cloud-base flux boundary condition.
     # water flux units
-    # rhb_prate   kg m^-2 s^-1
-    # prate/ρ     kg/kg * m/s            <--
-    # E_cb        W/m^2 = J/m^2/s
-    # E_cb = ρ*L*<w'q'>
-    # E_cb/ρL     m/s * kg/kg            <--
     # <w'q'>      m/s * kg/kg
-    # ρ*<w'q'>    kg / m^2 / s
     # ρL*<w'q'>   J / m^2 / s = W / m^2
     # G           kg/kg * m/s            <--
 
-    # all-sky total flux at cloud base
-    G_cb = (E_cb - rhb_prate)/rhoL # 5e-5 kg/kg m/s about 5x the magnitude of the precipitation
-
-
     nztop = length(ztop)
-    nztop == 0 && return Float64[], Float64[]
+    nztop == 0 && return Float64[], nothing, ones(length(z))
 
     zt = coalesce.(ztop, NaN)
     finite = isfinite.(zt)
@@ -540,7 +527,7 @@ function calc_G_allsky(ztop; z,
     any(finite .& (zt .< zcb)) && @warn "Some zt < zcb."
 
     if !any(valid)
-        return fill(NaN, nztop), fill(NaN, nztop)
+        return fill(NaN, nztop), nothing, ones(length(z))
     end
 
     # large-scale subsidence vertical velocity (m/s)
@@ -560,22 +547,30 @@ function calc_G_allsky(ztop; z,
     S_ls_dz(z0,z1) = ( largescale_drying(qm, z0; divg=divg, sfc_adv=sfc_adv) + 
                        largescale_drying(qm, z1; divg=divg, sfc_adv=sfc_adv) ) * 0.5 * (z1-z0)
 
-    # Total all-sky flux G with cloud-base boundary condition
-    nztop = length(ztop)
     G_i   = Array{Union{Float64, Missing}}(missing, nztop)
-    G_tot = Array{Union{Float64, Missing}}(missing, nztop)
 
     ii = findall(valid)
     iis = ii[sortperm(zt[ii])] # indices of ztop
     # G_i is eddy flux converging between z_i - z_i-1
-    # G_i(zcb) = 0.0 # at cloud base
     dG = similarmissing((length(iis),), Float64)
-    dG[1] = S_ls_dz(zcb, zt[iis[1]]) # first cloud
     dG[2:end] = S_ls_dz.(zt[iis[1:end-1]], zt[iis[2:end]]) # subsequent clouds
-    # G_tot is total all-sky eddy flux
-    # G_tot(zcb) = G_cb
+
+    # First (lowest) cloud absorbs the drying from cloud base zcb to its top z1.
+    # Taper its flux so its divergence balances S_ls locally in zcb..z1
+    # instead of all diverging at z1 (avoids a flux discontinuity at z1).
+    # taper1(z) = ∫_z^z1 S dz / ∫_zcb^z1 S dz, on the z grid; 1 below zcb, 0 above z1.
+    i1 = iis[1]; z1 = zt[i1]
+    zs = [zcb; z[zcb .< z .< z1]; z1]
+    Ss = [largescale_drying(qm, zk; divg=divg, sfc_adv=sfc_adv) for zk in zs]
+    dIs = [0.5*(Ss[k]+Ss[k+1])*(zs[k+1]-zs[k]) for k in 1:length(zs)-1]
+    Iabove = [reverse(cumsum(reverse(dIs))); 0.0] # ∫_{zs[k]}^{z1} S dz
+    dG[1] = Iabove[1] # first cloud, trapezoid on the z grid
+    taper1 = Float64.(z .< zcb) # 1 below cloud base, 0 above z1
+    inlayer = zcb .<= z .<= z1
+    taper1[inlayer] .= iszero(Iabove[1]) ? 0.0 :
+        interpolate_ascending(zs, Iabove ./ Iabove[1]).(z[inlayer])
+
     G_i[iis] = -dG
-    G_tot[iis] = G_cb .+ cumsum(dG)
 
     # Partition all-sky flux to cloud-top categories using cth_acc
     # F2 = calcF2(G, cth_acc, offset; sk=1)
@@ -587,7 +582,7 @@ function calc_G_allsky(ztop; z,
     # cloud category i.
     # F_i = G_i ./ a_i
 
-    return G_i, G_tot
+    return G_i, i1, taper1
 end
 
 
@@ -630,7 +625,7 @@ deep_cloud(ql,z) = minimum(ql[low_argmax(ql,z):findfirst(z.>=4000)]) > 0.0
 uniqueind(a) = unique(i -> a[i], eachindex(a))
 
 function sortunique(ztop)
-    ui_ = uniqueind(ztop[:])
+    ui_ = filter(i -> !ismissing(ztop[i]), uniqueind(ztop[:])) # skip missing cloud tops
     oi = sortperm(ztop[ui_])
     ui = ui_[oi]
 end
@@ -893,10 +888,10 @@ function interp_a_i(ztop, cth_bin, cth_acc; zcb=700.0)
     return a_i
 end
 
-"partition the all-sky flux G_tot to cloud-top categories i using the cloud top height ztop from the cloud model."
+"partition the all-sky flux to cloud-top categories i using the cloud top height ztop from the cloud model."
 function cloudflux_allsky(tot_sink=tot_sink; x=x, 
     z, nz=length(z), dz=z[2]-z[1],
-    qm=qm, qs=qs, divg, sfc_adv, E_cb, rho, rhoL,
+    qm=qm, qs=qs, divg, sfc_adv, rho, rhoL,
     zi=4000.0, zcb=z[icb], icb=icb, qcb=qcb)
 
     # compute clouds (kg/kg)
@@ -909,13 +904,17 @@ function cloudflux_allsky(tot_sink=tot_sink; x=x,
 
     # compute all sky flux at cloud top heights for control simulation
     # kg/kg m/s
-    G_i, G_tot = calc_G_allsky(ztop; z=z, divg=divg, sfc_adv=sfc_adv,
+    G_i, i1, taper1 = calc_G_allsky(ztop; z=z, divg=divg, sfc_adv=sfc_adv,
         qm=qm, rho=rho, rhoL=rhoL, zi=zi, zcb=zcb)
 
     # compute normalized cloud and precip fluxes for each sink rate, (z,i)
     Ncld, Np = compute_normalized_fluxes(tot_sink; x=x, z, nz=length(z), dz=z[2]-z[1], qm=qm, qs=qs, qtc=qtc, icb=icb, qcb=qcb)
     Gcld = Ncld .* G_i'
     Gp   = Np   .* G_i'
+    if !isnothing(i1) # lowest cloud detrains continuously to balance S_ls below its top
+        Gcld[:,i1] .*= taper1
+        Gp[:,i1]   .*= taper1
+    end
     # LATER compute in-cloud flux
     # Fcld = G_i / a_i
     # Fcld = Ncld .* F_i'
@@ -948,7 +947,7 @@ function integrate_experiment!(exp::Experiment; ctx::ModelContext)
         x=exp.input.x, z=z, nz=length(z), dz=z[2]-z[1],
         qm=exp.input.qm, qs=exp.input.qs,
         divg=exp.input.divg, sfc_adv=exp.input.sfc_adv,
-        E_cb=exp.input.E_cb, rho=ctx.rho, rhoL=ctx.rhoL,
+        rho=ctx.rho, rhoL=ctx.rhoL,
         zi=ctx.zi, zcb=exp.input.zcb,
         icb=findfirst(z.>=exp.input.zcb), qcb=exp.input.qcb) 
 

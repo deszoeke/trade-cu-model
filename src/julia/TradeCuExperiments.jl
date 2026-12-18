@@ -85,7 +85,8 @@ function setup_experiments(; ctx::ModelContext)
     # reverse so that tot_sink decreases and ztop increases
     # tot_sink = reverse(range(6.3523e-4, 5.7e-3, length=600)) # min tuned for x=0.53 to get the highest possible cloud top
     # exponentially spaced sink rates
-    tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5e-3/7e-4), length=600)) )
+    # tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5e-3/7e-4), length=600)) )
+    tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5.3e-3/7e-4), length=600)) )
 
     dsink = ctx.dsink
     # tot_sink = (1 .+tanh.(range(-8*pi, 0, length=600))) .* (5e-3 - 1e-4) .+ 1e-4
@@ -106,11 +107,10 @@ function setup_experiments(; ctx::ModelContext)
 
     rho  = ctx.rho
     rhoL = ctx.rhoL # 2.41e6 J/m^3
-    E_cb = 180.0 # W/m^2; just the cloud vapor flux; E0 - 35?
     qcb = qs[findfirst(z .>= zcb)] # kg/kg; cloud base specific humidity
     ns = length(tot_sink)
     nz = length(z)
-    return ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+    return ( qm, qs, zcb, qcb, x, divg, sfc_adv,
         tot_sink, cth_bin, rfv_acc, rfv_nrm, rho, rhoL, ns, nz )
 end
 
@@ -123,20 +123,20 @@ allocate_output(nz,ns) = ModelOutput(
 
 "define_experiment(...) initializes an experiment input from keywords and empty output"
 function define_experiment(; name, description, 
-    qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm,
+    qm, qs, zcb, qcb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm,
     control=true, a_i_control=nothing, M_i_control=nothing)
     Experiment( name, description,
-        ModelInput(qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm, control, a_i_control, M_i_control),
+        ModelInput(qm, qs, zcb, qcb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm, control, a_i_control, M_i_control),
         allocate_output(length(qm),length(tot_sink)) )
 end
 "copies the specified experiment inputs and allows for modifying the parameters by keyword"
 function define_experiment(c::Experiment; name=c.name, description=c.description, 
-    qm=c.input.qm, qs=c.input.qs, zcb=c.input.zcb, qcb=c.input.qcb, E_cb=c.input.E_cb, 
+    qm=c.input.qm, qs=c.input.qs, zcb=c.input.zcb, qcb=c.input.qcb, 
     x=c.input.x, divg=c.input.divg, sfc_adv=c.input.sfc_adv, tot_sink=c.input.tot_sink, 
     cth_bin=c.input.cth_bin, rfv_acc=c.input.cth_acc, rfv_nrm=c.input.cth_nrm,
     control=c.input.control, a_i_control=c.input.a_i_control, M_i_control=c.input.M_i_control)
     Experiment( name, description,
-        ModelInput(qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm, control, a_i_control, M_i_control),
+        ModelInput(qm, qs, zcb, qcb, x, divg, sfc_adv, tot_sink, cth_bin, rfv_acc, rfv_nrm, control, a_i_control, M_i_control),
         allocate_output(length(qm),length(tot_sink)) )
 end
 
@@ -209,7 +209,7 @@ end
 "initialize experiments with input parameters and empty output structures"
 function define_experiments(; ctx::ModelContext)
 
-    ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+    ( qm, qs, zcb, qcb, x, divg, sfc_adv,
       tot_sink, cth_bin, rfv_acc, rfv_nrm, 
       rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
       
@@ -224,7 +224,7 @@ function define_experiments(; ctx::ModelContext)
 
     # initialize experiment input and output structures
     control = define_experiment(; name="control", description="Control",
-        qm=qm, qs=qs, zcb=zcb, qcb=qcb, E_cb=E_cb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
+        qm=qm, qs=qs, zcb=zcb, qcb=qcb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
         cth_bin=cth_bin, rfv_acc=rfv_acc, rfv_nrm=rfv_nrm, 
         control=true, a_i_control=nothing, M_i_control=nothing )
 
@@ -239,29 +239,25 @@ function define_experiments(; ctx::ModelContext)
         divg=divg*0.95, sfc_adv=0.95*sfc_adv,
         control=false, a_i_control=a_i_control, M_i_control=M_i_control )
 
-    ecbplus2pct = define_experiment(subsminus5pct; name="Ecb+2%", 
-        description="E_cb+2%, LS subsidence-5%",
-        E_cb=E_cb*1.02 )
-    
-    qsplus7pct = define_experiment(ecbplus2pct; name="qs+7%", 
+    qsplus7pct = define_experiment(subsminus5pct; name="qs+7%", 
         description="qs+7%, LS subsidence-5% LOW RH!",
         qs=qs*1.07, qcb=qcb*1.07 )
 
     qplus7pct = define_experiment(qsplus7pct; name="q&qs+7%", 
-        description="q and qs +7%, E_cb+2%, subsidence-5%, RH=control",
+        description="q and qs +7%, subsidence-5%, RH=control",
         qm=qm*1.07 )
     
     # modify RH in subcloud and cloud base
     modifysfcRH(h, z; zoff=2*zcb, sfcfac=0.05) = h + sfcfac*(1-h) * clamp((zoff-z)/zoff, 0,1)
 
     lclRHplusp003 = define_experiment( qplus7pct; name="lclRH+0.003", 
-        description="LCL RH+0.003, q&qs+7%, E_cb+2%, subsidence-5%",
+        description="LCL RH+0.003, q&qs+7%, subsidence-5%",
         qm=modifysfcRH.(qm./qs, ctx.z, zoff=2*zcb) .* qs*1.07 )
 
     modifylclRH(h, z; zcb=zcb, zoff=2*zcb, sfcfac=0.05) = h + sfcfac*(1-h) * clamp((zoff-z)/(zoff-zcb), 0,1)
 
     lclRHplusp006 = define_experiment( qplus7pct; name="lclRH+0.006", 
-        description="LCL RH+0.006, q&qs+7%, E_cb+2%, subsidence-5%",
+        description="LCL RH+0.006, q&qs+7%, subsidence-5%",
         qm=modifylclRH.(qm./qs, ctx.z, zcb=zcb, zoff=2*zcb) .* qs*1.07 )
     
     # sink rate branch from control: augment and diminish the total moisture sink rate
@@ -280,7 +276,7 @@ function define_experiments(; ctx::ModelContext)
 
     # # "DIM" is exactly as "sfc(1-RH)-5%" above
     # DIM = define_experiment( cRHminus5pct; name="DIM", 
-    #     description="Descent Inhibited Moisture Flux; sfc(1-RH)-5%, E_cb+2%, q&qs+7%, subsidence-5%" )
+    #     description="Descent Inhibited Moisture Flux; sfc(1-RH)-5%, q&qs+7%, subsidence-5%" )
     # consider all these experiments DIM experiments
 
     # experiment dictionary for looping, and defining short names
@@ -289,7 +285,6 @@ function define_experiments(; ctx::ModelContext)
         "subsidence-5%" => subsminus5pct,
         "qs+7%" => qsplus7pct,
         "q&qs+7%" => qplus7pct,
-        "Ecb+2%" => ecbplus2pct,
         "lclRH+0.003" => lclRHplusp003,
         "lclRH+0.006" => lclRHplusp006,
         "sink+5%" => sinkp5,
@@ -445,7 +440,6 @@ function test_control_sink()
     keyorder = [
     "control", 
     "subsidence-5%",
-    "Ecb+2%",
     "qs+7%",
     "q&qs+7%",
     "sfc(1-RH)-5%",
@@ -485,7 +479,6 @@ function test_control_sink()
     keyorder = [
     "control", 
     "subsidence-5%",
-    "Ecb+2%",
     "qs+7%",
     "q&qs+7%",
     "sfc(1-RH)-5%",
@@ -510,7 +503,7 @@ end
 "initialize experiments with input parameters and empty output structures"
 function define_sink_experiments(; ctx, control)
 
-    ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+    ( qm, qs, zcb, qcb, x, divg, sfc_adv,
       tot_sink, cth_bin, rfv_acc, rfv_nrm, 
       rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
       

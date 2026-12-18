@@ -178,7 +178,7 @@ tight_layout()
 
 
 
-# ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+# ( qm, qs, zcb, qcb, x, divg, sfc_adv,
 #     tot_sink, cth_bin, rfv_acc, rfv_nrm, 
 #     rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
 ModelContext = TradeCuModel.ModelContext
@@ -187,7 +187,7 @@ ctx = init_context()
 "initialize cloud fraction resampling experiments"
 function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_mean, stds=10.0)
 
-    ( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+    ( qm, qs, zcb, qcb, x, divg, sfc_adv,
       tot_sink, cth_bin, rfv_acc, rfv_nrm, 
       rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
       
@@ -195,7 +195,7 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_mean, stds=10.0
     
     # initialize control experiment input and output structures
     control = define_experiment(; name="control", description="Control",
-        qm=qm, qs=qs, zcb=zcb, qcb=qcb, E_cb=E_cb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
+        qm=qm, qs=qs, zcb=zcb, qcb=qcb, x=x, divg=divg, sfc_adv=sfc_adv, tot_sink=tot_sink, 
         cth_bin=cth_bin, rfv_acc=rfv_acc, rfv_nrm=rfv_nrm, 
         control=true, a_i_control=nothing, M_i_control=nothing )
 
@@ -220,7 +220,7 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_mean, stds=10.0
 
         control = define_experiment( control; name=expname, 
             description="cloud fraction resampled, cf0 + $(i)*mode1 + $(j)*mode2",
-            qm=qm, qs=qs, zcb=zcb, qcb=qcb, E_cb=E_cb, x=x, divg=divg, 
+            qm=qm, qs=qs, zcb=zcb, qcb=qcb, x=x, divg=divg, 
             sfc_adv=sfc_adv, tot_sink=tot_sink, cth_bin=cth_bin, 
             rfv_acc=cumcf, rfv_nrm=cf,
             control=true, a_i_control=nothing, M_i_control=nothing )
@@ -230,9 +230,8 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_mean, stds=10.0
         M_i_control = control.output.M # mass flux for each cloud top height bin
         
         dimexp = define_experiment(control; name="DIM-" * expname, 
-            description="DIM subsidence-5% Ecb+2% q,qs+7% " * @sprintf("cf%+1dM1%+1dM2",i,j),
+            description="DIM subsidence-5% q,qs+7% " * @sprintf("cf%+1dM1%+1dM2",i,j),
             divg=divg*0.95, sfc_adv=0.95*sfc_adv,
-            E_cb=E_cb*1.02,
             qs=qs*1.07, qcb=qcb*1.07, qm=qm*1.07,
             control=false, a_i_control=a_i_control, M_i_control=M_i_control )
         integrate_experiment!(dimexp, ctx=ctx)

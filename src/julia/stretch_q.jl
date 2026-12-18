@@ -62,7 +62,7 @@ font_settings = Dict(
 )
 matplotlib.rcParams.update(font_settings)
 
-( qm, qs, zcb, qcb, E_cb, x, divg, sfc_adv,
+( qm, qs, zcb, qcb, x, divg, sfc_adv,
     tot_sink, cth_bin, rfv_acc, rfv_nrm, 
     rhoL, ns, nz ) = setup_experiments(ctx=ctx);
 ctx = init_context()
