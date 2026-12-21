@@ -34,6 +34,14 @@ meso = define_experiment(DIM; name="DIM, x=0.64",
     x=0.64 )
 integrate_experiment!(meso; ctx=ctx)
 push!(ExpDict, "meso" => meso)
+# precipitation efficiency +1% (relative), branching from q&qs+7%
+xp1 = define_experiment(DIM; name="DIM, x+1%",
+    description="x=1.01*0.63, q and qs +7%, subsidence-5%, RH=control",
+    x=1.01*DIM.input.x )
+integrate_experiment!(xp1; ctx=ctx)
+push!(ExpDict, "x+1%" => xp1)
+# control precipitation efficiency is inherited by the DIM branch
+@assert control.input.x == DIM.input.x == 0.63 && meso.input.x == 0.64 && xp1.input.x ≈ 0.6363
 
 # table values
 # icb = searchsortedlast(ctx.z, ctx.zcb)
@@ -191,7 +199,7 @@ open("cloud_frac_table.txt", "w") do io
         println("cloud fraction and fluxes, % change from control")
         println(@sprintf("%-15s | %10s | %10s | %10s", "experiment", "ΔF_cld", "ΔF_pcp", "ΔC/C")) # interpolating to ztop
         println("-"^60)
-        for exp in ["subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006", "meso"]
+        for exp in ["subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006", "meso", "x+1%"]
             println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp, 
                 (100 .* dcld_itp_ztop( ExpDict[exp], ExpDict["control"] ) )... ))
         end
@@ -384,8 +392,17 @@ fig.tight_layout()
 # [ fig.savefig("experiment_totali_cloud_G_M.$f") for f in ["png", "pdf", "svg"] ]
 
 
-ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"]] # meso is "DIM, x=0.64"
+ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]] # meso is "DIM, x=0.64"
 plot_ensemble_flux_profiles(ensemble_expmts)
+
+# check: fractional top-cell ensemble sum vs raw sum over categories (difference ≲ one category's flux)
+let e = ExpDict["x+1%"], ii = findall(1000 .<= ctx.z .<= 2500)
+    raw = vec(sum(f0, e.output.G_cld, dims=2))
+    wtd = ensemble_sum(e, :G_cld; ctx=ctx)
+    maxcat = maximum(f0, e.output.G_cld[ii,:])
+    println("max |weighted - raw| / max category G_cld, 1-2.5 km: ",
+        maximum(abs.(wtd[ii] .- raw[ii])) / maxcat)
+end
 # [ gcf().savefig("experiment_ensemble_M_G_P.$f") for f in ["png", "pdf", "svg"] ]
 
 idx = round.(Int32, range(1; stop=600, length=15))

@@ -134,6 +134,28 @@ dq_cld(e) = e.output.qc .- e.input.qm
 unpack(v,e) = foldl(getfield, v; init=e)
 multop(f, v, T...) = f.(broadcast(x->unpack(v,x), T)...)
 
+"""
+ensemble_sum(e, v::Symbol; ctx)  sum e.output.v[z,i] over cloud categories i,
+weighting each category's top grid cell by the fraction of the cell below its
+interpolated cloud top h_i: w = clamp((h_i - (z - dz/2))/dz, 0, 1).
+Removes the staircase from truncating profiles at the grid cloud top, so ensemble
+profiles (and ratios between experiments) vary smoothly as cloud tops shift.
+"""
+function ensemble_sum(e, v::Symbol; ctx=ctx)
+    X = getfield(e.output, v)
+    z, dz = ctx.z, ctx.dz
+    s = zeros(length(z))
+    for (i, h) in enumerate(e.output.ztop)
+        good(h) || continue
+        for k in eachindex(z)
+            w = clamp((h - (z[k] - dz/2)) / dz, 0.0, 1.0)
+            w == 0 && break # above the top cell
+            s[k] += w * f0(X[k,i])
+        end
+    end
+    s
+end
+
 "sum flux over all categories" # just use G_cld
 tot_i_flux(e, v=:F_cld) = sum(f0, getfield(e.output, v) .* pd(e.output.acld), dims=2)
 
@@ -264,8 +286,8 @@ Bottom row: percent change of M, G_cld, G_pcp relative to the first experiment V
 Lines start at cloud base; dashed below each experiment's lowest cloud top.
 """
 function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5], Lv=2.5e6,
-        pct_ztop=Dict("DIM, x=0.64" => 2700.0), # max height (m) of % change lines, by experiment name
-        smooth=Set(["DIM, x=0.64"]), nsmooth=5, npass=4) # experiments whose % change lines get an nsmooth-point running mean, applied npass times
+        pct_ztop=Dict("DIM, x=0.64" => 2700.0, "DIM, x+1%" => 2700.0), # max height (m) of % change lines, by experiment name
+        smooth=Set{String}(), nsmooth=5, npass=4) # experiments whose % change lines get an nsmooth-point running mean, applied npass times
     fig = gcf(); fig.set_size_inches([10, 8]); fig.clf()
     # top: M (1 column), G_LS, G_cld, G_pcp (2 columns); bottom: ΔM, ΔG_cld, ΔG_pcp
     axM  = fig.add_subplot(2, 3, 1)
@@ -275,9 +297,10 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
     adP  = fig.add_subplot(2, 3, 6, sharey=axM)
     zkm = ctx.z/1e3
     # ensemble profiles: M (1e-3 m/s), Gcld and Gpcp (W m^-2; Gpcp negative downward)
-    profs(e) = ( 1e3*vec(sum(f0, e.output.M,     dims=2)),
-                 Lv*ctx.rho*vec(sum(f0, e.output.G_cld, dims=2)),
-                 Lv*ctx.rho*vec(sum(f0, e.output.G_pcp, dims=2)) )
+    # summed with fractional weight in each category's top grid cell (ensemble_sum)
+    profs(e) = ( 1e3*ensemble_sum(e, :M; ctx=ctx),
+                 Lv*ctx.rho*ensemble_sum(e, :G_cld; ctx=ctx),
+                 Lv*ctx.rho*ensemble_sum(e, :G_pcp; ctx=ctx) )
     pctchg(x, c) = [ci == 0 ? NaN : 100*(xi/ci - 1) for (xi, ci) in zip(x, c)]
     # nsmooth-point running mean over only the valid (ok, finite) points in each window
     function runmean(x, ok; h=nsmooth÷2)
