@@ -1,5 +1,0 @@
-cloud fraction and fluxes, % change from control (meso) or x=0.630 (x=0.640)
-experiment      |     ΔF_cld |     ΔF_pcp |       ΔC/C
-------------------------------------------------------------
-meso            |      -0.53 |       3.08 |      -6.49
-x=0.640         |       0.58 |       3.75 |       1.25

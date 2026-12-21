@@ -145,19 +145,6 @@ gca().set_aspect("equal")
 # clf()
 # plot(tot_sink, cumsum(f0.(a_pcpexp), dims=1))
 
-# cloud fraction and flux table for the x experiments, % change
-open("cloud_frac_table_pcp.txt", "w") do io
-    redirect_stdout(io) do
-        println("cloud fraction and fluxes, % change from control (meso) or x=0.630 (x=0.640)")
-        println(@sprintf("%-15s | %10s | %10s | %10s", "experiment", "ΔF_cld", "ΔF_pcp", "ΔC/C"))
-        println("-"^60)
-        println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", "meso",
-            (100 .* dcld_itp_ztop( ExpDict["meso"], ExpDict["control"] ) )... ))
-        println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", "x=0.640",
-            (100 .* dcld_itp_ztop( PcpExpDict["x=0.640"], PcpExpDict["x=0.630"] ) )... ))
-    end
-end
-
 # ensemble flux profiles and diagnostics including x=0.64 (meso)
 plot_ensemble_flux_profiles([ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]])
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"])
