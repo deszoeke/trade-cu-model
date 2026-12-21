@@ -285,7 +285,7 @@ function define_experiments(; ctx::ModelContext)
 
     qplus7pct = define_experiment(qsplus7pct; name="q&qs+7%", 
         description="q and qs +7%, subsidence-5%, RH=control",
-        qm=qm*1.07 )
+        qm=qm*1.07, sfc_adv=1.07*0.95*sfc_adv ) # advective drying scales with q like -w dq/dz
     
     # modify RH in subcloud and cloud base
     modifysfcRH(h, z; zoff=2*zcb, sfcfac=0.05) = h + sfcfac*(1-h) * clamp((zoff-z)/zoff, 0,1)
