@@ -146,7 +146,8 @@ gca().set_aspect("equal")
 # plot(tot_sink, cumsum(f0.(a_pcpexp), dims=1))
 
 # ensemble flux profiles and diagnostics including x=0.64 (meso)
-plot_ensemble_flux_profiles([ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]])
+plot_ensemble_flux_profiles(ExpDict, ["control", "subsidence-5%", "q&qs+7%", "meso", "x+1%"];
+    smooth=["x+1%"], pct_ztop=Dict("meso" => 2700.0, "x+1%" => 2700.0))
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"])
 
 # Why does the precipitation change cross zero near 2.45 km? Decompose the change in

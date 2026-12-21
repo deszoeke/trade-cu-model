@@ -29,7 +29,7 @@ totcld(e) = sum(filter(isfinite, skipmissing(e.output.acld)))
 
 ctx, ExpDict, _, _, _ = test_control_sink()
 DIM = ExpDict["q&qs+7%"]
-for (key, name, x) in (("meso", "DIM, x=0.64", 0.64), ("x+1%", "DIM, x+1%", 1.01*DIM.input.x))
+for (key, name, x) in (("meso", "DIM, x=0.64", 0.64), ("x+1%", "x+1%", 1.01*DIM.input.x))
     e = define_experiment(DIM; name=name, x=x)
     integrate_experiment!(e; ctx=ctx)
     ExpDict[key] = e

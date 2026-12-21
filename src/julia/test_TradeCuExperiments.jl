@@ -29,7 +29,7 @@ ctx, ExpDict, controlsink, sinkm5, sinkp5 = test_control_sink();
 control = ExpDict["control"]
 DIM = ExpDict["q&qs+7%"]
 # precipitation efficiency +1% (relative), branching from q&qs+7%
-xp1 = define_experiment(DIM; name="DIM, x+1%",
+xp1 = define_experiment(DIM; name="x+1%",
     description="x=1.01*0.63, q and qs +7%, subsidence-5%, RH=control",
     x=1.01*DIM.input.x )
 integrate_experiment!(xp1; ctx=ctx)
@@ -245,8 +245,8 @@ fig.tight_layout()
 # [ fig.savefig("experiment_totali_cloud_G_M.$f") for f in ["png", "pdf", "svg"] ]
 
 
-ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["x+1%"]]
-plot_ensemble_flux_profiles(ensemble_expmts)
+plot_ensemble_flux_profiles(ExpDict, ["control", "subsidence-5%", "q&qs+7%", "x+1%"];
+    smooth=["x+1%"], pct_ztop=Dict("x+1%" => 2700.0))
 
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "x+1%"]) # categories, cloud tops, P_cb, cloud fraction; lost tops vs q&qs+7%
 # [ gcf().savefig("experiment_ensemble_M_G_P.$f") for f in ["png", "pdf", "svg"] ]

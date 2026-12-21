@@ -308,16 +308,26 @@ plot_exp_var_ztop(e::Experiment, c::Experiment, var::Symbol, ctx=ctx; ax=nothing
 plot_exp_var_ztop(f, e::Experiment, c::Experiment, var::Symbol, ctx=ctx; ax=nothing, kwargs...) = plot_exp_var_ztop(e::Experiment, c::Experiment, f.(getfield(e.output, var)), ctx; ax=ax, kwargs...)
 
 """
-plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5])
+plot_ensemble_flux_profiles(ExpDict, keys; ctx, zlim, pct_ztop, smooth, nsmooth, npass)
 Vertical profiles of ensemble (summed over cloud categories) all-sky
 convective mass flux M (top left), and total large-scale flux G_LS = G_cld + G_pcp,
 cloud moisture flux G_cld (>0) and precipitation flux G_pcp (<0) on one wide panel (top right).
-Bottom row: percent change of M, G_cld, G_pcp relative to the first experiment VE[1].
+Bottom row: percent change of M, G_cld, G_pcp relative to the first experiment keys[1].
 Lines start at cloud base; dashed below each experiment's lowest cloud top.
+
+Experiments are named only by their ExpDict keys: keys selects and orders them, labels the
+legend, and keys the options. pct_ztop (key => max height in m of its % change lines) and
+smooth (keys whose % change lines get an nsmooth-point running mean, npass times) must use
+ExpDict keys; an unknown key is an error.
 """
-function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5, 3.5], Lv=2.5e6,
-        pct_ztop=Dict("DIM, x=0.64" => 2700.0, "DIM, x+1%" => 2700.0), # max height (m) of % change lines, by experiment name
-        smooth=Set{String}(), nsmooth=5, npass=4) # experiments whose % change lines get an nsmooth-point running mean, applied npass times
+function plot_ensemble_flux_profiles(ExpDict::AbstractDict, keys::AbstractVector{<:AbstractString};
+        ctx=ctx, zlim=[0.5, 3.5], Lv=2.5e6,
+        pct_ztop=Dict("x+1%" => 2700.0), smooth=["x+1%"], nsmooth=5, npass=4)
+    for k in [collect(keys); collect(Base.keys(pct_ztop)); collect(smooth)]
+        k isa AbstractString || error("experiment keys must be strings, got $(repr(k)) (Set(\"ab\") is a set of characters; use [\"ab\"])")
+        haskey(ExpDict, k) || error("unknown experiment key $(repr(k)); ExpDict keys: $(sort(collect(Base.keys(ExpDict))))")
+    end
+    VE = [ExpDict[k] for k in keys]
     fig = gcf(); fig.set_size_inches([10, 8]); fig.clf()
     # top: M (1 column), G_LS, G_cld, G_pcp (2 columns); bottom: ΔM, ΔG_cld, ΔG_pcp
     axM  = fig.add_subplot(2, 3, 1)
@@ -342,11 +352,11 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
         y
     end
     Mc, Gc, Pc = profs(VE[1])
-    for (k, e) in enumerate(VE)
+    for (k, (key, e)) in enumerate(zip(keys, VE))
         M, Gcld, Gpcp = profs(e)
         GLS = Gcld .+ Gpcp # total eddy flux = large-scale flux
         ok = ctx.z .>= e.input.zcb # exclude below-cloud-base zeros from the smoothing window
-        sm(x) = e.name in smooth ? foldl((y, _) -> runmean(y, ok), 1:npass; init=x) : x
+        sm(x) = key in smooth ? foldl((y, _) -> runmean(y, ok), 1:npass; init=x) : x
         z1 = minimum(filter(good, e.output.ztop))
         lo = findall(e.input.zcb .<= ctx.z .<= z1)
         hi = findall(ctx.z .>= z1)
@@ -356,12 +366,12 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
             ax.plot(x[lo], zkm[lo]; color=color, linestyle="--", kw...)
             ax.plot(x[hi], zkm[hi]; color=color, label=label, kw...)
         end
-        prof(axM, M,    linewidth=1.5, label=e.name)
+        prof(axM, M,    linewidth=1.5, label=key)
         prof(axG, GLS,  linewidth=0.8)
         prof(axG, Gcld, linewidth=1.5)
         prof(axG, Gpcp, linewidth=0.8)
         k == 1 && continue # no % change lines for the reference experiment
-        zmaxpct = get(pct_ztop, e.name, Inf) # truncate % change lines above zmaxpct
+        zmaxpct = get(pct_ztop, key, Inf) # truncate % change lines above zmaxpct
         lop = filter(i -> ctx.z[i] <= zmaxpct, lo)
         hip = filter(i -> ctx.z[i] <= zmaxpct, hi)
         prof(adM, sm(pctchg(M, Mc)),    lo=lop, hi=hip, linewidth=1.5)
@@ -371,7 +381,7 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
     axM.set_xlim(left=0)
     for ax in (axG, adM, adG, adP); ax.axvline(0, color="k", linewidth=0.5); end
     axM.set_xlabel("mass flux \$M\$ (10\$^{-3}\$ m/s)")
-    axG.set_xlabel("\$\\rho L G_{pcp}\$ (negative), \$\\rho L G_{LS}\$ (thin), \$\\rho L G_{cld}\$ (W m\$^{-2}\$)")
+    axG.set_xlabel("\$\\rho L G \$ (W m\$^{-2}\$)")
     adM.set_xlabel("\$\\Delta M/M\$ (%)")
     adG.set_xlabel("\$\\Delta G_{cld}/G_{cld}\$ (%)")
     adP.set_xlabel("\$\\Delta G_{pcp}/G_{pcp}\$ (%)")
@@ -379,6 +389,10 @@ function plot_ensemble_flux_profiles(VE::Vector{Experiment}; ctx=ctx, zlim=[0.5,
     adM.set_ylabel("height (km)")
     axM.set_ylim(zlim)
     axM.legend(frameon=false, fontsize=12)
+    adM.set_xlim(right=-4.0)
+    axG.text(-25, 1.5, "precip")
+    axG.text( 70, 1, "large scale")
+    axG.text(130, 1, "cloud")
     for (lbl, ax) in zip("abcde", (axM, axG, adM, adG, adP))
         ax.text(0.02, 0.98, "$lbl", transform=ax.transAxes, va="top", ha="left", fontsize=14, fontweight="bold")
         ax.tick_params(labelsize=14)
