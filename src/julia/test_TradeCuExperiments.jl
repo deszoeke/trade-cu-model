@@ -28,12 +28,6 @@ ctx, ExpDict, controlsink, sinkm5, sinkp5 = test_control_sink();
 
 control = ExpDict["control"]
 DIM = ExpDict["q&qs+7%"]
-PcpExpDict, xx  = define_pcp_experiments( ; ctx=ctx, control=control, xx=0.60:0.005:0.65)
-meso = define_experiment(DIM; name="DIM, x=0.64", 
-    description="x=0.64, q and qs +7%, subsidence-5%, RH=control",
-    x=0.64 )
-integrate_experiment!(meso; ctx=ctx)
-push!(ExpDict, "meso" => meso)
 # precipitation efficiency +1% (relative), branching from q&qs+7%
 xp1 = define_experiment(DIM; name="DIM, x+1%",
     description="x=1.01*0.63, q and qs +7%, subsidence-5%, RH=control",
@@ -41,7 +35,7 @@ xp1 = define_experiment(DIM; name="DIM, x+1%",
 integrate_experiment!(xp1; ctx=ctx)
 push!(ExpDict, "x+1%" => xp1)
 # control precipitation efficiency is inherited by the DIM branch
-@assert control.input.x == DIM.input.x == 0.63 && meso.input.x == 0.64 && xp1.input.x ≈ 0.6363
+@assert control.input.x == DIM.input.x == 0.63 && xp1.input.x ≈ 0.6363
 
 # table values
 # icb = searchsortedlast(ctx.z, ctx.zcb)
@@ -58,159 +52,19 @@ push!(ExpDict, "x+1%" => xp1)
 
 
 
-a_pcpexp = let xx=xx, PcpExpDict=PcpExpDict, control=control
-    tot_sink = control.input.tot_sink
-    ns = length(tot_sink)
-    nx = length(xx)
-    # unload cloud fractions to a matrix
-    a_pcpexp = fill(NaN, ns, nx)
-    for (i,x) in enumerate(xx)
-        str = @sprintf("x=%4.2f", x)
-        a_pcpexp[:,i] = coalesce.(getxout(:acld,i), NaN)
-    end
-    a_pcpexp
-end
-# precipitation dries (like large-scale advection), opposing
-# cloud updraft moisture flux, so higher precipitation efficiency
-# (more precipitation) requires more clouds to get the same total eddy moisture flux.
-
-icb = searchsortedlast(ctx.z, ctx.zcb)
-tot_pcp = [sum(f0, a_pcpexp[:,i] .* getxout(:F_pcp, i)[icb,:]) for i in eachindex(xx)]
-tot_cld = [sum(f0, a_pcpexp[:,i] .* getxout(:F_cld, i)[icb,:]) for i in eachindex(xx)]
-round.(tot_pcp ./ tot_pcp[2]  .- 1, sigdigits=2)
-pcp_W_m2 = ctx.rhoL * tot_pcp
-# plot total precipitaiton vs. precipitation efficiency
-
-tot_pcp ./ tot_cld # ~-0.15
-
-slope(pcp_W_m2, xx) # -75 W/m^2 / x
-slope(pcp_W_m2, xx) / (mean(pcp_W_m2)/mean(xx)) # 2.036
-slope( sum(f0, a_pcpexp, dims=1)[:], xx) / mean(sum(f0, a_pcpexp, dims=1)/mean(xx)) # 0.857
-slope( sum(f0, a_pcpexp, dims=1)[:], pcp_W_m2) / mean(sum(f0, a_pcpexp, dims=1)/mean(pcp_W_m2)) # 0.419
-
-clf()
-subplot(2,2,1)
-plot( -pcp_W_m2, 100*sum(f0, a_pcpexp, dims=1)[:], ".")
-ylabel("cloud fraction (%)"); xlabel("precipitation (W m\$^2\$)")
-text(18, 5.6, "(ΔC/C)/(ΔP/P) = $(round( 
-    slope( sum(f0, a_pcpexp, dims=1)[:], pcp_W_m2) / mean(sum(f0, a_pcpexp, dims=1)/mean(pcp_W_m2)), 
-    digits=2 ))")
-
-# cumsum all-sky moisture fluxes
-# clf()
-subplot(2,2,2)
-for (i,x) in enumerate(xx)
-    if (i-1)%10 == 0
-        str = @sprintf("x=%4.2f", x)
-        plot( tot_sink*1e3, 
-            -ctx.rho*3600 * cumsum(f0.(a_pcpexp[:,i] .* getxout(:F_pcp, i)[icb,:])), # kg/kg m/s --> mm/h
-            label=str )
-    end
-end
-legend(frameon=false)
-xlabel("moisture sink rate (km\$^{-1}\$)")
-ylabel("precipitation\n(mm/h)")
-ylim([0, 0.04])
-
-subplot(2,2,4)
-for (i,x) in enumerate(xx)
-    if (i-1)%10 == 0
-        str = @sprintf("x=%4.2f", x)
-        plot( tot_sink*1e3, 
-            1e3 * cumsum(f0.(a_pcpexp[:,i] .* getxout(:F_cld, i)[icb,:])),
-            label=str )
-    end
-end
-# legend(frameon=false)
-xlabel("moisture sink rate (km\$^{-1}\$)")
-ylabel("updraft moisture flux\n(g/kg m/s)")
-ylim([0, 0.07])
-suptitle("precipitation efficiency experiments")
-
-subplot(2,2,3)
-plot(xx, -pcp_W_m2)
-xlabel("precipitation efficiency")
-ylabel("precipitation (W m\$^{-2}\$)")
-slope(pcp_W_m2, xx)
-tight_layout()
-# for f in split("png pdf svg eps")
-#     savefig("pcp_sensitivity.$f")
-# end
-
-# cumsum all-sky moisture flux ratios - doesn't work
-clf()
-subplot(2,2,3)
-for (i,x) in enumerate(xx)
-    if 0.51 <= x <= 0.56
-        str = @sprintf("x=%4.2f", x)
-        semilogy( tot_sink*1e3, 
-            cumsum(f0.(a_pcpexp[:,i] .* getxout(:F_pcp, i)[icb,:])) ./
-            cumsum(f0.(a_pcpexp[:,2] .* getxout(:F_pcp, 2)[icb,:])), # kg/kg m/s --> mm/h
-            label=str )
-    end
-end
-legend(frameon=false)
-xlabel("moisture sink rate (km\$^{-1}\$)")
-ylabel("precipitation (mm/h)")
-ylim([5e-1, 5])
-
-subplot(2,2,4)
-for (i,x) in enumerate(xx)
-    if 0.51 <= x <= 0.56
-        str = @sprintf("x=%4.2f", x)
-        semilogy( tot_sink*1e3, 
-            ( cumsum(f0.(a_pcpexp[:,i] .* getxout(:F_cld, i)[icb,:])) ./
-              cumsum(f0.(a_pcpexp[:,2] .* getxout(:F_cld, 2)[icb,:]))   ),
-            label=str )
-    end
-end
-# legend(frameon=false)
-xlabel("moisture sink rate (km\$^{-1}\$)")
-ylabel("updraft moisture flux (g/kg m/s)")
-ylim([8e-1, 1.2])
-tight_layout()
-
-clf()
-let i = searchsortedlast(xx, 0.63)
-    # plot( 1e3 * (f0.(a_pcpexp[:,i] .* getxout(:F_cld, i)[icb,:])),
-    #     -ctx.rho*3600 * (f0.(a_pcpexp[:,i] .* getxout(:F_pcp, i)[icb,:])),
-    #     ".-", markersize=1) # all-sky
-    plot( 1e3 * (f0.(getxout(:F_cld, i)[icb,:])),
-        -ctx.rho*3600 * (f0.(getxout(:F_pcp, i)[icb,:])),
-        ".-", markersize=1, linestyle="none") # in-cloud
-end
-xlim([0.5, 2.5])
-ylim([0, 2])
-# not in the same UNITS!
-# plot([0,2.5], [0,2.5], "k", linewidth=0.5)
-# plot([0,2.5], [0,1.25], "k", linewidth=0.5)
-ylabel("precipitation (mm/h)")
-xlabel("updraft (g/kg m/s)")
-title("in-cloud moisture fluxes")
-gca().set_aspect("equal")
-
-
-# clf()
-# plot(tot_sink, cumsum(f0.(a_pcpexp), dims=1))
-
 # print readable table for E1 experiments
 open("cloud_frac_table.txt", "w") do io
     redirect_stdout(io) do
         println("cloud fraction and fluxes, % change from control")
         println(@sprintf("%-15s | %10s | %10s | %10s", "experiment", "ΔF_cld", "ΔF_pcp", "ΔC/C")) # interpolating to ztop
         println("-"^60)
-        for exp in ["subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006", "meso", "x+1%"]
-            println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp, 
+        for exp in ["subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006", "x+1%"]
+            println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp,
                 (100 .* dcld_itp_ztop( ExpDict[exp], ExpDict["control"] ) )... ))
-        end
-        # println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", "x=0.630", 
-        #         (100 .* dcld_itp_ztop( PcpExpDict["x=0.630"], ExpDict["control"] ) )... ))
-        for exp in ["x=0.640"]
-            println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp, 
-                (100 .* dcld_itp_ztop( PcpExpDict[exp], PcpExpDict["x=0.630"] ) )... ))
         end
     end
 end
+# x sweep (PcpExpDict) and x=0.64 (meso) experiments: test_PcpExpDict.jl
 # Inverse dependence of mass flux on Δq, M = G/(Δq) 
 # increases Δq and decreases M = a*w and thus cloud fraction.
 
@@ -242,11 +96,10 @@ title("cloud top height (km)")
 #     gcf().savefig("sink_expmt_ztop.$f")
 # end
 
-plot_exp_vs_control(ExpDict["control"], ExpDict["sink-5%"], ExpDict["sink+5%"], 
-    :M; f=(M->M[71,:]) ) # ack
-
-plot_exp_vs_control(ExpDict["control"], ExpDict["sink-5%"], ExpDict["sink+5%"], 
-    :acld; linestyle="none", marker=".", markersize=1 )
+# plot_exp_vs_control(ExpDict["control"], ExpDict["sink-5%"], ExpDict["sink+5%"], 
+#     :M; f=(M->M[71,:]) ) # ack
+# plot_exp_vs_control(ExpDict["control"], ExpDict["sink-5%"], ExpDict["sink+5%"], 
+#     :acld; linestyle="none", marker=".", markersize=1 )
 
 # print readable table for sink rate experiments - deprecated
 if false
@@ -392,10 +245,10 @@ fig.tight_layout()
 # [ fig.savefig("experiment_totali_cloud_G_M.$f") for f in ["png", "pdf", "svg"] ]
 
 
-ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]] # meso is "DIM, x=0.64"
+ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["x+1%"]]
 plot_ensemble_flux_profiles(ensemble_expmts)
 
-compare_x_experiments(ExpDict; ctx=ctx) # categories, cloud tops, P_cb, cloud fraction; lost tops vs q&qs+7%
+compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "x+1%"]) # categories, cloud tops, P_cb, cloud fraction; lost tops vs q&qs+7%
 # [ gcf().savefig("experiment_ensemble_M_G_P.$f") for f in ["png", "pdf", "svg"] ]
 
 idx = round.(Int32, range(1; stop=length(control.input.tot_sink), length=15))

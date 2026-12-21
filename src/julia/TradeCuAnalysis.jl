@@ -163,7 +163,7 @@ highest cloud top, cloud-base precipitation (W m^-2) and total cloud fraction.
 Then, for each experiment branched from parent, the categories that lose their
 cloud top and the change in cloud top of the rest (min, median, max).
 """
-function compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"],
+function compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "x+1%"],
         parent="q&qs+7%", Lv=2.5e6)
     icb = findfirst(ctx.z .>= ctx.zcb)
     println(@sprintf("%-10s %5s %6s %9s %12s %10s", "expt", "ncat", "ntops", "max ztop", "P_cb (W/m2)", "cloud frac"))
