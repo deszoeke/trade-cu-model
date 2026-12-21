@@ -5,7 +5,7 @@
 
 PcpExpDict, xx  = define_pcp_experiments( ; ctx=ctx, control=control, xx=0.60:0.005:0.65)
 meso = define_experiment(DIM; name="DIM, x=0.64", 
-    description="x=0.64, q and qs +7%, subsidence-5%, RH=control",
+    description="x=0.64, q and qs +7%, advection-5%, RH=control",
     x=0.64 )
 integrate_experiment!(meso; ctx=ctx)
 push!(ExpDict, "meso" => meso)
@@ -146,7 +146,7 @@ gca().set_aspect("equal")
 # plot(tot_sink, cumsum(f0.(a_pcpexp), dims=1))
 
 # ensemble flux profiles and diagnostics including x=0.64 (meso)
-plot_ensemble_flux_profiles(ExpDict, ["control", "subsidence-5%", "q&qs+7%", "meso", "x+1%"];
+plot_ensemble_flux_profiles(ExpDict, ["control", "advection-5%", "q&qs+7%", "meso", "x+1%"];
     smooth=["x+1%"], pct_ztop=Dict("meso" => 2700.0, "x+1%" => 2700.0))
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"])
 

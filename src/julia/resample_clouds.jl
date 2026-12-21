@@ -230,7 +230,7 @@ function define_cf_experiments(; ctx::ModelContext, cf0=cf0, U=U_mean, stds=10.0
         M_i_control = control.output.M # mass flux for each cloud top height bin
         
         dimexp = define_experiment(control; name="DIM-" * expname, 
-            description="DIM subsidence-5% q,qs+7% " * @sprintf("cf%+1dM1%+1dM2",i,j),
+            description="DIM advection-5% q,qs+7% " * @sprintf("cf%+1dM1%+1dM2",i,j),
             divg=divg*0.95, sfc_adv=0.95*sfc_adv,
             qs=qs*1.07, qcb=qcb*1.07, qm=qm*1.07,
             control=false, a_i_control=a_i_control, M_i_control=M_i_control )

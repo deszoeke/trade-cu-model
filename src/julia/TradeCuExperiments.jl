@@ -274,30 +274,30 @@ function define_experiments(; ctx::ModelContext)
     a_i_control = control.output.acld # cloud area fraction for each cloud top height bin
     M_i_control = control.output.M # mass flux for each cloud top height bin
 
-    subsminus5pct = define_experiment(control; name="subsidence-5%", 
-        description="LS subsidence-5%",
+    subsminus5pct = define_experiment(control; name="advection-5%", 
+        description="LS subsidence and advective drying -5%",
         divg=divg*0.95, sfc_adv=0.95*sfc_adv,
         control=false, a_i_control=a_i_control, M_i_control=M_i_control )
 
     qsplus7pct = define_experiment(subsminus5pct; name="qs+7%", 
-        description="qs+7%, LS subsidence-5% LOW RH!",
+        description="qs+7%, LS advection-5% LOW RH!",
         qs=qs*1.07, qcb=qcb*1.07 )
 
     qplus7pct = define_experiment(qsplus7pct; name="q&qs+7%", 
-        description="q and qs +7%, subsidence-5%, RH=control",
+        description="q and qs +7%, advection-5%, RH=control",
         qm=qm*1.07, sfc_adv=1.07*0.95*sfc_adv ) # advective drying scales with q like -w dq/dz
     
     # modify RH in subcloud and cloud base
     modifysfcRH(h, z; zoff=2*zcb, sfcfac=0.05) = h + sfcfac*(1-h) * clamp((zoff-z)/zoff, 0,1)
 
     lclRHplusp003 = define_experiment( qplus7pct; name="lclRH+0.003", 
-        description="LCL RH+0.003, q&qs+7%, subsidence-5%",
+        description="LCL RH+0.003, q&qs+7%, advection-5%",
         qm=modifysfcRH.(qm./qs, ctx.z, zoff=2*zcb) .* qs*1.07 )
 
     modifylclRH(h, z; zcb=zcb, zoff=2*zcb, sfcfac=0.05) = h + sfcfac*(1-h) * clamp((zoff-z)/(zoff-zcb), 0,1)
 
     lclRHplusp006 = define_experiment( qplus7pct; name="lclRH+0.006", 
-        description="LCL RH+0.006, q&qs+7%, subsidence-5%",
+        description="LCL RH+0.006, q&qs+7%, advection-5%",
         qm=modifylclRH.(qm./qs, ctx.z, zcb=zcb, zoff=2*zcb) .* qs*1.07 )
     
     # sink rate branch from control: augment and diminish the total moisture sink rate
@@ -316,13 +316,13 @@ function define_experiments(; ctx::ModelContext)
 
     # # "DIM" is exactly as "sfc(1-RH)-5%" above
     # DIM = define_experiment( cRHminus5pct; name="DIM", 
-    #     description="Descent Inhibited Moisture Flux; sfc(1-RH)-5%, q&qs+7%, subsidence-5%" )
+    #     description="Descent Inhibited Moisture Flux; sfc(1-RH)-5%, q&qs+7%, advection-5%" )
     # consider all these experiments DIM experiments
 
     # experiment dictionary for looping, and defining short names
     ExpDict = Dict(
         "control" => control,
-        "subsidence-5%" => subsminus5pct,
+        "advection-5%" => subsminus5pct,
         "qs+7%" => qsplus7pct,
         "q&qs+7%" => qplus7pct,
         "lclRH+0.003" => lclRHplusp003,
@@ -479,7 +479,7 @@ function test_control_sink()
     # experiment hierarchy
     keyorder = [
     "control", 
-    "subsidence-5%",
+    "advection-5%",
     "qs+7%",
     "q&qs+7%",
     "sfc(1-RH)-5%",
@@ -518,7 +518,7 @@ function test_control_sink()
     # experiment hierarchy
     keyorder = [
     "control", 
-    "subsidence-5%",
+    "advection-5%",
     "qs+7%",
     "q&qs+7%",
     "sfc(1-RH)-5%",

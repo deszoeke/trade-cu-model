@@ -18,7 +18,7 @@ println("control.output: $(fieldnames(typeof(control.output)))")
 # experiment hierarchy
 keyorder = [
   "control", 
-  "subsidence-5%",
+  "advection-5%",
   "qs+7%",
   "q&qs+7%",
   "Ecb+2%",

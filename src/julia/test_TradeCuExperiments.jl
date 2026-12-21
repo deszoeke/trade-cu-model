@@ -30,7 +30,7 @@ control = ExpDict["control"]
 DIM = ExpDict["q&qs+7%"]
 # precipitation efficiency +1% (relative), branching from q&qs+7%
 xp1 = define_experiment(DIM; name="x+1%",
-    description="x=1.01*0.63, q and qs +7%, subsidence-5%, RH=control",
+    description="x=1.01*0.63, q and qs +7%, advection-5%, RH=control",
     x=1.01*DIM.input.x )
 integrate_experiment!(xp1; ctx=ctx)
 push!(ExpDict, "x+1%" => xp1)
@@ -39,13 +39,13 @@ push!(ExpDict, "x+1%" => xp1)
 
 # table values
 # icb = searchsortedlast(ctx.z, ctx.zcb)
-# sum(skipmissing(ExpDict["subsidence-5%"].output.M[icb,:])) /
+# sum(skipmissing(ExpDict["advection-5%"].output.M[icb,:])) /
 # sum(skipmissing(ExpDict["control"].output.M[icb,:])) - 1
-# sum(skipmissing(ExpDict["subsidence-5%"].output.acld .* ExpDict["subsidence-5%"].output.F_cld[icb,:])) / 
+# sum(skipmissing(ExpDict["advection-5%"].output.acld .* ExpDict["advection-5%"].output.F_cld[icb,:])) / 
 # sum(skipmissing(ExpDict["control"].output.acld .* ExpDict["control"].output.F_cld[icb,:])) - 1
 # sum(skipmissing(ExpDict["q&qs+7%"].output.acld .* ExpDict["q&qs+7%"].output.F_cld[icb,:])) / 
 # sum(skipmissing(ExpDict["control"].output.acld .* ExpDict["control"].output.F_cld[icb,:])) - 1
-# sum(skipmissing(ExpDict["subsidence-5%"].output.acld .* ExpDict["subsidence-5%"].output.F_pcp[icb,:])) / 
+# sum(skipmissing(ExpDict["advection-5%"].output.acld .* ExpDict["advection-5%"].output.F_pcp[icb,:])) / 
 # sum(skipmissing(ExpDict["control"].output.acld .* ExpDict["control"].output.F_pcp[icb,:])) - 1
 # sum(skipmissing(ExpDict["q&qs+7%"].output.acld .* ExpDict["q&qs+7%"].output.F_pcp[icb,:])) / 
 # sum(skipmissing(ExpDict["control"].output.acld .* ExpDict["control"].output.F_pcp[icb,:]))  - 1
@@ -58,7 +58,7 @@ open("cloud_frac_table.txt", "w") do io
         println("cloud fraction and fluxes, % change from control")
         println(@sprintf("%-15s | %10s | %10s | %10s", "experiment", "ΔF_cld", "ΔF_pcp", "ΔC/C")) # interpolating to ztop
         println("-"^60)
-        for exp in ["subsidence-5%", "q&qs+7%", "x+1%", "lclRH+0.003", "lclRH+0.006"]
+        for exp in ["advection-5%", "q&qs+7%", "x+1%", "lclRH+0.003", "lclRH+0.006"]
             println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp,
                 (100 .* dcld_itp_ztop( ExpDict[exp], ExpDict["control"] ) )... ))
         end
@@ -137,7 +137,7 @@ xlabel("control")
 legend(frameon=false)
 
 
-expmts = ["control", "subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006"]
+expmts = ["control", "advection-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006"]
 fig = gcf(); fig.clf()
 ax = plot_cld_tot_profs(expmts)
 
@@ -150,7 +150,7 @@ ax = plot_cld_tot_profs(expmts)
 
 
 # plot Δq = qc-qm for surface (1-RH)-5% experiment
-# expmts = ["control", "subsidence-5%", "q&qs+7%", "sfc(1-RH)-5%"]
+# expmts = ["control", "advection-5%", "q&qs+7%", "sfc(1-RH)-5%"]
 exp = "lclRH+0.003"
 e = ExpDict[exp]
 c = ExpDict["control"]
@@ -245,8 +245,9 @@ fig.tight_layout()
 # [ fig.savefig("experiment_totali_cloud_G_M.$f") for f in ["png", "pdf", "svg"] ]
 
 
-plot_ensemble_flux_profiles(ExpDict, ["control", "subsidence-5%", "q&qs+7%", "x+1%"];
+plot_ensemble_flux_profiles(ExpDict, ["control", "advection-5%", "q&qs+7%", "x+1%"];
     smooth=["x+1%"], pct_ztop=Dict("x+1%" => 2700.0))
+[ savefig("experiment_ensemble_flux_profiles.$(f)") for f in ["png", "pdf", "svg"] ]
 
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "x+1%"]) # categories, cloud tops, P_cb, cloud fraction; lost tops vs q&qs+7%
 # [ gcf().savefig("experiment_ensemble_M_G_P.$f") for f in ["png", "pdf", "svg"] ]

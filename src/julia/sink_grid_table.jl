@@ -42,7 +42,7 @@ open(out, "w") do io
         "; nz = $(length(ctx.z)), z top = $(ctx.z[end]) m; x_control = $(ExpDict["control"].input.x)")
     println(io, "P_cb = -Lv*rho*sum_i G_pcp[icb,i], Lv=2.5e6, rho=$(round(ctx.rho, digits=4)), icb at z=$(ctx.z[icb]) m; cloud frac = sum_i acld")
     println(io, @sprintf("%-14s %5s %6s %9s %12s %10s", "expt", "ncat", "ntops", "max ztop", "P_cb (W/m2)", "cloud frac"))
-    for n in ["control", "subsidence-5%", "q&qs+7%", "meso", "x+1%"]
+    for n in ["control", "advection-5%", "q&qs+7%", "meso", "x+1%"]
         e = ExpDict[n]
         h = filter(good, e.output.ztop)
         Pcb = -Lv * ctx.rho * sum(f0, e.output.G_pcp[icb,:])
