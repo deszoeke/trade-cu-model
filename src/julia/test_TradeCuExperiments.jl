@@ -58,7 +58,7 @@ open("cloud_frac_table.txt", "w") do io
         println("cloud fraction and fluxes, % change from control")
         println(@sprintf("%-15s | %10s | %10s | %10s", "experiment", "ΔF_cld", "ΔF_pcp", "ΔC/C")) # interpolating to ztop
         println("-"^60)
-        for exp in ["subsidence-5%", "q&qs+7%", "lclRH+0.003", "lclRH+0.006", "x+1%"]
+        for exp in ["subsidence-5%", "q&qs+7%", "x+1%", "lclRH+0.003", "lclRH+0.006"]
             println(@sprintf("%-15s | %10.2f | %10.2f | %10.2f", exp,
                 (100 .* dcld_itp_ztop( ExpDict[exp], ExpDict["control"] ) )... ))
         end
