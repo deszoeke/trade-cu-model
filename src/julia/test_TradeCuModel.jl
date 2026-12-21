@@ -48,7 +48,7 @@ rhb_prate = mean(skipmissing(psl[:prate][:])/3600*rhoL) # -> 22 W/m^2
 rhb_evap  = mean(skipmissing(psl[:evap ][:])/3600*rhoL) # -> 182 W/m^2
 
 # set data
-ctx = init_context()
+ctx = init_context(zmax=Inf) # uses heights above 5 km
 ( qm, qs, zcb, qcb, x, divg, sfc_adv,
         tot_sink, cth_bin, rfv_acc, rfv_nrm, rho, rhoL, ns, nz ) = setup_experiments(ctx=ctx)
 z = ctx.z

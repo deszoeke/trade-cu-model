@@ -156,6 +156,36 @@ function ensemble_sum(e, v::Symbol; ctx=ctx)
     s
 end
 
+"""
+compare_x_experiments(ExpDict; ctx, names, parent="q&qs+7%", Lv=2.5e6)
+Print, for each experiment in names: number of categories and of valid cloud tops,
+highest cloud top, cloud-base precipitation (W m^-2) and total cloud fraction.
+Then, for each experiment branched from parent, the categories that lose their
+cloud top and the change in cloud top of the rest (min, median, max).
+"""
+function compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"],
+        parent="q&qs+7%", Lv=2.5e6)
+    icb = findfirst(ctx.z .>= ctx.zcb)
+    println(@sprintf("%-10s %5s %6s %9s %12s %10s", "expt", "ncat", "ntops", "max ztop", "P_cb (W/m2)", "cloud frac"))
+    for n in names
+        e = ExpDict[n]
+        h = filter(good, e.output.ztop)
+        Pcb = -Lv * ctx.rho * sum(f0, e.output.G_pcp[icb,:])
+        println(@sprintf("%-10s %5d %6d %9.1f %12.3f %10.4f",
+            n, length(e.input.tot_sink), length(h), maximum(h), Pcb, totcld(e)))
+    end
+    hc = ExpDict[parent].output.ztop
+    for n in setdiff(names, ["control", parent])
+        he = ExpDict[n].output.ztop
+        lost = findall(i -> good(hc[i]) && !good(he[i]), eachindex(hc))
+        kept = findall(i -> good(hc[i]) && good(he[i]), eachindex(hc))
+        dh = sort([he[i] - hc[i] for i in kept])
+        println(@sprintf("%-10s lost %d categories (parent ztop %s m); Δztop min %.1f, median %.1f, max %.1f m",
+            n, length(lost), isempty(lost) ? "-" : "$(round(Int, hc[lost[1]]))–$(round(Int, hc[lost[end]]))",
+            dh[1], dh[end÷2], dh[end]))
+    end
+end
+
 "sum flux over all categories" # just use G_cld
 tot_i_flux(e, v=:F_cld) = sum(f0, getfield(e.output, v) .* pd(e.output.acld), dims=2)
 

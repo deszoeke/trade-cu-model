@@ -395,17 +395,10 @@ fig.tight_layout()
 ensemble_expmts = [ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]] # meso is "DIM, x=0.64"
 plot_ensemble_flux_profiles(ensemble_expmts)
 
-# check: fractional top-cell ensemble sum vs raw sum over categories (difference ≲ one category's flux)
-let e = ExpDict["x+1%"], ii = findall(1000 .<= ctx.z .<= 2500)
-    raw = vec(sum(f0, e.output.G_cld, dims=2))
-    wtd = ensemble_sum(e, :G_cld; ctx=ctx)
-    maxcat = maximum(f0, e.output.G_cld[ii,:])
-    println("max |weighted - raw| / max category G_cld, 1-2.5 km: ",
-        maximum(abs.(wtd[ii] .- raw[ii])) / maxcat)
-end
+compare_x_experiments(ExpDict; ctx=ctx) # categories, cloud tops, P_cb, cloud fraction; lost tops vs q&qs+7%
 # [ gcf().savefig("experiment_ensemble_M_G_P.$f") for f in ["png", "pdf", "svg"] ]
 
-idx = round.(Int32, range(1; stop=600, length=15))
+idx = round.(Int32, range(1; stop=length(control.input.tot_sink), length=15))
 fig = gcf(); fig.set_size_inches([9.6, 5]);
 fig.clf()
 ax = fig.add_subplot(1, 1, 1)

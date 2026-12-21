@@ -30,8 +30,13 @@ export new_area
 export write_nc_model_run
 
 
-"Load sounding and GOES data once and return initialized context."
-function init_context()
+"""
+Load sounding and GOES data once and return initialized context.
+The height grid is cut at zmax: cloud tops are searched only up to 5 km, and the
+100 m margin keeps the top-edge effect of the moisture filter above 5 km.
+Profile outputs are sized by length(ctx.z), so this sets their memory.
+"""
+function init_context(; zmax=5100.0)
     KelvinCelsius = 273.15 # K
     zi = 4.0e3             # m
     ztop = 4.0e3           # m
@@ -44,6 +49,8 @@ function init_context()
     # dsink = tot_sink[2] - tot_sink[1] # do not use!
 
     z, tam, _, qm, pm = get_mean_soundings()
+    kk = z .<= zmax
+    z, tam, qm, pm = z[kk], tam[kk], qm[kk], pm[kk]
     qs = qsat.(pm, tam .- KelvinCelsius)
     tvm = virtual_temp.(tam, qm)
     dz = z[2] - z[1]
@@ -69,8 +76,39 @@ function init_context()
     )
 end
 
+"""
+tot_sink = sink_for_tops(; ctx, x, qm, qs, zcb, qcb, dh=2.0, smin=7e-4, smax=5.3e-3, ndense=20_000)
+Sink rates whose cloud tops are evenly spaced every dh (m), from the lowest top
+(at smax) up to the highest top reached before clouds go deep or lose their
+qt=qs crossing. Runs only the cloud model on a dense log-spaced trial grid, then
+inverts ztop(sink). Returns tot_sink decreasing (ztop ascending), like the old grid.
+"""
+function sink_for_tops(; ctx::ModelContext, x, qm, qs, zcb, qcb,
+        dh=2.0, smin=7e-4, smax=5.3e-3, ndense=20_000)
+    z = ctx.z
+    dz = z[2] - z[1]
+    icb = findfirst(z .>= zcb)
+    s = reverse(smin * exp.(range(0, stop=log(smax/smin), length=ndense))) # descending
+    h = fill(NaN, ndense)
+    for (k, ae) in enumerate(s)
+        qt = q_total(dz*ae, x, qs, qm; i0=icb, qt0=qcb)
+        qd = qt .- qs
+        TradeCuModel.deep_cloud(max.(0, qd), z) && continue # deep clouds get no fluxes
+        h[k] = coalesce(interp_cloudtop_height(z, reshape(qd, :, 1))[1], NaN)
+    end
+    # contiguous valid run from the largest sink rate up to the cap
+    k1 = findfirst(isfinite, h)
+    k2 = something(findnext(!isfinite, h, k1), ndense + 1) - 1
+    hv, sv = h[k1:k2], s[k1:k2]
+    @assert issorted(hv) "cloud top is not monotonic in sink rate on the dense grid"
+    hgt = range(hv[1], hv[end]; step=dh)
+    tot_sink = interpolate_ascending(hv, sv).(hgt)
+    println("sink_for_tops: $(length(tot_sink)) categories, tops $(round(hv[1])) to $(round(hv[end])) m every $(dh) m")
+    return tot_sink
+end
+
 "initialize parameters, grids, data for experiments"
-function setup_experiments(; ctx::ModelContext)
+function setup_experiments(; ctx::ModelContext, dh=2.0)
     #   parameters and initialization
     zi   = ctx.zi    # m  # inversion for tapering subsidence
     ztop = ctx.ztop  # m  # top of cloud model integration domain
@@ -86,7 +124,8 @@ function setup_experiments(; ctx::ModelContext)
     # tot_sink = reverse(range(6.3523e-4, 5.7e-3, length=600)) # min tuned for x=0.53 to get the highest possible cloud top
     # exponentially spaced sink rates
     # tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5e-3/7e-4), length=600)) )
-    tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5.3e-3/7e-4), length=600)) )
+    # tot_sink = reverse( 7e-4 * exp.(range(0, stop=log(5.3e-3/7e-4), length=600)) ) # tops 20-37 m apart near the cap
+    # sink rates set below by sink_for_tops: control cloud tops evenly spaced every dh
 
     dsink = ctx.dsink
     # tot_sink = (1 .+tanh.(range(-8*pi, 0, length=600))) .* (5e-3 - 1e-4) .+ 1e-4
@@ -108,6 +147,7 @@ function setup_experiments(; ctx::ModelContext)
     rho  = ctx.rho
     rhoL = ctx.rhoL # 2.41e6 J/m^3
     qcb = qs[findfirst(z .>= zcb)] # kg/kg; cloud base specific humidity
+    tot_sink = sink_for_tops(; ctx=ctx, x=x, qm=qm, qs=qs, zcb=zcb, qcb=qcb, dh=dh)
     ns = length(tot_sink)
     nz = length(z)
     return ( qm, qs, zcb, qcb, x, divg, sfc_adv,

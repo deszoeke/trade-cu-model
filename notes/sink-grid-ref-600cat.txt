@@ -1,0 +1,8 @@
+model code: ref-600cat; nz = 3100, z top = 30990.0 m; x_control = 0.63
+P_cb = -Lv*rho*sum_i G_pcp[icb,i], Lv=2.5e6, rho=0.976, icb at z=700.0 m; cloud frac = sum_i acld
+expt            ncat  ntops  max ztop  P_cb (W/m2) cloud frac
+control          600    579    3131.1       22.528     0.0569
+subsidence-5%    600    579    3131.1       21.401     0.0540
+q&qs+7%          600    579    3131.1       22.383     0.0525
+meso             600    573    3136.3       23.255     0.0532
+x+1%             600    575    3127.7       22.890     0.0531

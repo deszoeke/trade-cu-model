@@ -65,7 +65,7 @@ matplotlib.rcParams.update(font_settings)
 ( qm, qs, zcb, qcb, x, divg, sfc_adv,
     tot_sink, cth_bin, rfv_acc, rfv_nrm, 
     rhoL, ns, nz ) = setup_experiments(ctx=ctx);
-ctx = init_context()
+ctx = init_context(zmax=Inf) # uses heights above 5 km
 z = ctx.z;
 
 clf()

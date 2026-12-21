@@ -1,0 +1,8 @@
+model code: working (working tree on 8c2e033); nz = 511, z top = 5100.0 m; x_control = 0.63
+P_cb = -Lv*rho*sum_i G_pcp[icb,i], Lv=2.5e6, rho=0.976, icb at z=700.0 m; cloud frac = sum_i acld
+expt            ncat  ntops  max ztop  P_cb (W/m2) cloud frac
+control         1123   1123    3165.9       22.719     0.0571
+subsidence-5%   1123   1123    3165.9       21.583     0.0542
+q&qs+7%         1123   1123    3165.9       22.573     0.0527
+meso            1123   1030    3159.8       23.386     0.0533
+x+1%            1123   1057    3163.3       23.088     0.0533
