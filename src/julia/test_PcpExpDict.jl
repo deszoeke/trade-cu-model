@@ -161,3 +161,43 @@ end
 # ensemble flux profiles and diagnostics including x=0.64 (meso)
 plot_ensemble_flux_profiles([ExpDict["control"], ExpDict["subsidence-5%"], ExpDict["q&qs+7%"], ExpDict["meso"], ExpDict["x+1%"]])
 compare_x_experiments(ExpDict; ctx=ctx, names=["control", "q&qs+7%", "meso", "x+1%"])
+
+# Why does the precipitation change cross zero near 2.45 km? Decompose the change in
+# all-sky precipitation flux from the parent (q&qs+7%), summing over clouds matched by sink rate:
+#   micro : each kept cloud's precipitating fraction r_i = G_pcp/(G_cld+G_pcp) changes,
+#           with its total flux G_i = G_cld+G_pcp held at the parent's (levels inside both clouds)
+#   lost  : minus the parent precipitation of clouds that lose their cloud top in the experiment
+#   growth: the rest -- change of kept clouds' flux G_i, and kept clouds growing into
+#           levels above their parent tops
+# micro + lost + growth = total exactly.
+function pcp_decomposition(e, p)
+    Gtot(x) = coalesce.(x.output.G_cld .+ x.output.G_pcp, NaN)
+    Ge, Gp = Gtot(e), Gtot(p)
+    re = coalesce.(e.output.G_pcp, NaN) ./ Ge
+    rp = coalesce.(p.output.G_pcp, NaN) ./ Gp
+    both = isfinite.(re) .& isfinite.(rp)
+    micro = vec(sum(ifelse.(both, Gp .* (re .- rp), 0.0), dims=2))
+    ilost = findall(i -> good(p.output.ztop[i]) && !good(e.output.ztop[i]), eachindex(p.output.ztop))
+    lost = -vec(sum(f0, p.output.G_pcp[:, ilost], dims=2))
+    Pe = vec(sum(f0, e.output.G_pcp, dims=2))
+    Pp = vec(sum(f0, p.output.G_pcp, dims=2))
+    total = Pe .- Pp
+    return (; total, micro, lost, growth=total .- micro .- lost, Pp, nlost=length(ilost))
+end
+
+let p = ExpDict["q&qs+7%"], n = "x+1%"
+    fig = gcf(); fig.set_size_inches([5, 6]); fig.clf()
+    ax = fig.add_subplot(1, 1, 1)
+    pct(t, Pp) = [z < ctx.zcb || Pi == 0 ? NaN : 100*ti/Pi for (ti, Pi, z) in zip(t, Pp, ctx.z)] # % of parent precip; >0 = more precip
+    d = pcp_decomposition(ExpDict[n], p)
+    ax.plot(pct(d.total,  d.Pp), ctx.z/1e3, color="k",  linewidth=1.5, label="total")
+    ax.plot(pct(d.micro,  d.Pp), ctx.z/1e3, color="C0", linewidth=1.0, label="micro (kept clouds' r_i, parent G_i)")
+    ax.plot(pct(d.lost,   d.Pp), ctx.z/1e3, color="C3", linewidth=1.0, label="lost clouds ($(d.nlost))")
+    ax.plot(pct(d.growth, d.Pp), ctx.z/1e3, color="C2", linewidth=1.0, label="growth (kept clouds' G_i, new levels)")
+    ax.axvline(0, color="k", linewidth=0.5)
+    ax.set_ylim([0.7, 3.2])
+    ax.set_xlabel("change in precipitation flux, $n − q&qs+7% (%)")
+    ax.set_ylabel("height (km)")
+    ax.legend(frameon=false, fontsize=9)
+    fig.tight_layout()
+end
